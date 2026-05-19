@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Twenty Fade Barber</title>
+
+  <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+  <script type="module">
+    import { initializeApp } from 'https://www.gstatic.com/firebasejs/12.0.0/firebase-app.js';
+    import {
+      getFirestore,
+      collection,
+      addDoc,
+      onSnapshot,
+      query,
+      updateDoc,
+      doc,
+      serverTimestamp
+    } from 'https://www.gstatic.com/firebasejs/12.0.0/firebase-firestore.js';
+
+    const firebaseConfig = {
+      apiKey: "TU_API_KEY",
+      authDomain: "TU_PROJECT.firebaseapp.com",
+      projectId: "TU_PROJECT_ID",
+      storageBucket: "TU_PROJECT.firebasestorage.app",
+      messagingSenderId: "TU_SENDER_ID",
+      appId: "TU_APP_ID"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    window.db = getFirestore(app);
+    window.firebaseFns = {
+      collection,
+      addDoc,
+      onSnapshot,
+      query,
+      updateDoc,
+      doc,
+      serverTimestamp
+    };
+  </script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      background: #050505;
+      font-family: Georgia, serif;
+      color: white;
+    }
+
+    button,
+    input {
+      font-family: inherit;
+    }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useEffect, useMemo, useState } = React;
+
+    const ADMIN_PASSWORD = "Moño20";
+
+    const generateHours = () => {
+      const list = [];
+
+      for (let m = 540; m <= 1200; m += 45) {
+        const h = Math.floor(m / 60);
+        const min = m % 60;
+        const ap = h >= 12 ? "PM" : "AM";
+        const hh = ((h + 11) % 12) + 1;
+
+        list.push(`${hh}:${String(min).padStart(2, "0")} ${ap}`);
+      }
+
+      return list;
+    };
+
+    const timeToMinutes = (time) => {
+      const [clock, ap] = time.split(" ");
+      let [h, m] = clock.split(":").map(Number);
+
+      if (ap === "PM" && h !== 12) h += 12;
+      if (ap === "AM" && h === 12) h = 0;
+
+      return h * 60 + m;
+    };
+
+    function App() {
+      const [screen, setScreen] = useState("home");
+      const [adminPass, setAdminPass] = useState("");
+      const [adminOpen, setAdminOpen] = useState(false);
+      const [appointments, setAppointments] = useState([]);
+      const [adminDate, setAdminDate] = useState("");
+
+      const [name, setName] = useState("");
+      const [phone, setPhone] = useState("");
+      const [date, setDate] = useState("");
+      const [time, setTime] = useState("");
+
+      const [confirmed, setConfirmed] = useState(null);
+
+      const hours = useMemo(generateHours, []);
+
+      const {
+        collection,
+        addDoc,
+        onSnapshot,
+        query,
+        updateDoc,
+        doc,
+        serverTimestamp
+      } = window.firebaseFns || {};
+
+      useEffect(() => {
+        if (!window.db) return;
+
+        const unsub = onSnapshot(
+          query(collection(window.db, "appointments")),
+          (snap) => {
+            setAppointments(
+              snap.docs.map((d) => ({
+                id: d.id,
+                ...d.data(),
+              }))
+            );
+          }
+        );
+
+        return () => unsub();
+      }, []);
+
+      const occupied = appointments
+        .filter((a) => a.date === date && a.status !== "Cancelada")
+        .map((a) => a.time);
+
+      const filteredAppointments = appointments
+        .filter((a) => (adminDate ? a.date === adminDate : true))
+        .sort((a, b) => timeToMinutes(a.time) - timeToMinutes(b.time));
+
+      const reserve = async () => {
+        if (!name || !phone || !date || !time) {
+          alert("Completa todos los campos");
+          return;
+        }
+
+        if (new Date(date).getDay() === 0) {
+          alert("Domingos cerrado");
+          return;
+        }
+
+        await addDoc(collection(window.db, "appointments"), {
+          name,
+          phone,
+          date,
+          time,
+          status: "Pendiente",
+          createdAt: serverTimestamp(),
+        });
+
+        setConfirmed({ name, date, time });
+
+        setName("");
+        setPhone("");
+        setDate("");
+        setTime("");
+        setScreen("ok");
+      };
+
+      const updateStatus = async (id, status) => {
+        await updateDoc(doc(window.db, "appointments", id), { status });
+      };
+
+      const page = {
+        minHeight: "100vh",
+        background: "#050505",
+        color: "#fff",
+        padding: 24,
+      };
+
+      const card = {
+        maxWidth: 430,
+        margin: "0 auto",
+        padding: 24,
+        borderRadius: 28,
+        background: "#101010",
+        border: "1px solid #232323",
+        boxShadow: "0 10px 40px rgba(0,0,0,.45)",
+      };
+
+      const input = {
+        width: "100%",
+        padding: 15,
+        marginBottom: 12,
+        borderRadius: 14,
+        border: "1px solid #2b2b2b",
+        background: "#191919",
+        color: "#fff",
+        outline: "none",
+      };
+
+      const primary = {
+        width: "100%",
+        padding: 15,
+        borderRadius: 16,
+        border: "none",
+        background: "#fff",
+        color: "#000",
+        fontWeight: 700,
+        marginBottom: 10,
+        cursor: "pointer",
+      };
+
+      const secondary = {
+        width: "100%",
+        padding: 15,
+        borderRadius: 16,
+        border: "1px solid #333",
+        background: "#111",
+        color: "#fff",
+        cursor: "pointer",
+      };
+
+      const brandScript = {
+        fontFamily: '"Times New Roman", Georgia, serif',
+        fontStyle: "italic",
+        fontWeight: 400,
+        color: "#fff",
+      };
+
+      const miniBrand = (
+        <div style={{ marginBottom: 22 }}>
+          <div style={{ width: 120, height: 1, background: "#fff", margin: "0 auto 6px" }} />
+          <div style={{ fontSize: 38, fontWeight: 300 }}>20</div>
+          <div style={{ ...brandScript, fontSize: 24, letterSpacing: 8 }}>T F B</div>
+          <div style={{ width: 120, height: 1, background: "#fff", margin: "6px auto 0" }} />
+        </div>
+      );
+
+      if (screen === "home") {
+        return (
+          <div style={{ ...page, display: "flex", alignItems: "center", justifyContent: "center" }}>
+            <div style={{ width: "100%", maxWidth: 430, textAlign: "center" }}>
+              <div
+                style={{
+                  fontSize: 92,
+                  fontWeight: 300,
+                  lineHeight: 1,
+                  marginBottom: 28,
+                }}
+              >
+                20
+              </div>
+
+              <div
+                style={{
+                  ...brandScript,
+                  fontSize: 24,
+                  letterSpacing: 1,
+                  marginBottom: 70,
+                }}
+              >
+                TWENTY FADE BARBER
+              </div>
+
+              <button style={primary} onClick={() => setScreen("booking")}>
+                Reservar cita
+              </button>
+
+              <button style={secondary} onClick={() => setScreen("admin")}>
+                Administrador
+              </button>
+            </div>
+          </div>
+        );
+      }
+
+      if (screen === "booking") {
+        return (
+          <div style={page}>
+            <div style={card}>
+              <h2 style={{ textAlign: "center", ...brandScript }}>Reservar cita</h2>
+
+              <input style={input} placeholder="Nombre" value={name} onChange={(e) => setName(e.target.value)} />
+              <input style={input} placeholder="Teléfono" value={phone} onChange={(e) => setPhone(e.target.value)} />
+              <input style={input} type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 20 }}>
+                {hours.map((h) => {
+                  const busy = occupied.includes(h);
+
+                  return (
+                    <button
+                      key={h}
+                      disabled={busy}
+                      onClick={() => setTime(h)}
+                      style={{
+                        padding: 12,
+                        borderRadius: 12,
+                        border: "none",
+                        background: busy ? "#2a2a2a" : time === h ? "#fff" : "#1a1a1a",
+                        color: busy ? "#666" : time === h ? "#000" : "#fff",
+                      }}
+                    >
+                      {busy ? "Ocupado" : h}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <button style={primary} onClick={reserve}>Confirmar cita</button>
+              <button style={secondary} onClick={() => setScreen("home")}>Volver</button>
+            </div>
+          </div>
+        );
+      }
+
+      if (screen === "ok") {
+        return (
+          <div style={page}>
+            <div style={{ ...card, textAlign: "center" }}>
+              {miniBrand}
+
+              <h2 style={{ ...brandScript, fontSize: 28 }}>
+                Tu cita ha sido reservada exitosamente
+              </h2>
+
+              <div style={{ lineHeight: 2 }}>
+                <div>👤 {confirmed?.name}</div>
+                <div>📅 {confirmed?.date}</div>
+                <div>🕘 {confirmed?.time}</div>
+              </div>
+
+              <button style={{ ...primary, marginTop: 30 }} onClick={() => setScreen("home")}>
+                Volver al inicio
+              </button>
+            </div>
+          </div>
+        );
+      }
+
+      if (screen === "admin" && !adminOpen) {
+        return (
+          <div style={page}>
+            <div style={card}>
+              <h2 style={{ textAlign: "center", ...brandScript }}>Administrador</h2>
+
+              <input
+                type="password"
+                placeholder="Contraseña"
+                style={input}
+                onChange={(e) => setAdminPass(e.target.value)}
+              />
+
+              <button style={primary} onClick={() => setAdminOpen(adminPass === ADMIN_PASSWORD)}>
+                Entrar
+              </button>
+
+              <button style={secondary} onClick={() => setScreen("home")}>
+                Volver
+              </button>
+            </div>
+          </div>
+        );
+      }
+
+      return (
+        <div style={page}>
+          <div style={card}>
+            <h2 style={{ textAlign: "center", marginBottom: 20, ...brandScript }}>
+              Agenda
+            </h2>
+
+            <input
+              type="date"
+              value={adminDate}
+              onChange={(e) => setAdminDate(e.target.value)}
+              style={input}
+            />
+
+            <div style={{ display: "flex", gap: 10, marginBottom: 18 }}>
+              <button
+                style={{ ...primary, marginBottom: 0 }}
+                onClick={() => setAdminDate(new Date().toISOString().split("T")[0])}
+              >
+                Hoy
+              </button>
+
+              <button style={secondary} onClick={() => setAdminDate("")}>
+                Limpiar filtro
+              </button>
+            </div>
+
+            {filteredAppointments.map((a) => (
+              <div
+                key={a.id}
+                style={{
+                  padding: 16,
+                  borderRadius: 16,
+                  background: "#191919",
+                  marginBottom: 14,
+                  border: "1px solid #252525",
+                }}
+              >
+                <strong>{a.time} · {a.name}</strong>
+                <p>{a.date}</p>
+                <p>Estado: {a.status}</p>
+
+                <div
+                  style={{
+                    marginTop: 10,
+                    marginBottom: 14,
+                    padding: 14,
+                    borderRadius: 14,
+                    background: "#111",
+                    border: "1px solid #2b2b2b",
+                    textAlign: "center",
+                    fontSize: 18,
+                  }}
+                >
+                  📞 {a.phone}
+                </div>
+
+                <a
+                  href={`tel:${a.phone}`}
+                  style={{
+                    display: "block",
+                    width: "100%",
+                    padding: 15,
+                    borderRadius: 16,
+                    border: "none",
+                    background: "#fff",
+                    color: "#000",
+                    fontWeight: 700,
+                    textAlign: "center",
+                    textDecoration: "none",
+                    marginBottom: 10,
+                  }}
+                >
+                  Llamar
+                </a>
+
+                <button
+                  style={secondary}
+                  onClick={() => {
+                    navigator.clipboard.writeText(a.phone);
+                    alert("Número copiado");
+                  }}
+                >
+                  Copiar número
+                </button>
+
+                <div style={{ height: 10 }} />
+
+                <button style={primary} onClick={() => updateStatus(a.id, "Atendida")}>
+                  Atendida
+                </button>
+
+                <button style={secondary} onClick={() => updateStatus(a.id, "Cancelada")}>
+                  Cancelar
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      );
+    }
+
+    ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+  </script>
+</body>
+</html>
